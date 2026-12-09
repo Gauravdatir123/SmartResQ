@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartResQ: An Intelligent Emergency Response Framework for Smart Cities</title>
+<meta name="claude:search" content="Landing page for SmartResQ, a smart-city ambulance project. It has an animated road scene showing an ambulance rating its patient, alerting only the cars in its way, clearing a junction and warning the hospital, plus sections on how GPS and motion-sensor fusion keeps its position accurate. Similar to a student project showcase or a transport technology explainer.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{--bg:#F1F4F6;--fg:#14202B;--muted:#55626D;--panel:#FFFFFF;--line:#D3DBE1;--road:#2B3641;--lane:#8896A2;--accent:#0B7A75;--warn:#F0A920;--on-warn:#1B1405;--red:#D64545;--green:#2E9E5B;--blue:#3563E9;--amb:#FFFFFF;--car1:#6B86A6;--car2:#A68B6B;--dim:#55606A;--f-display:"Space Grotesk",system-ui,sans-serif;--f-body:"Inter",system-ui,sans-serif;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0F161C;--fg:#E6ECF1;--muted:#93A1AD;--panel:#17212A;--line:#27333D;--road:#1B242D;--lane:#566471;--accent:#3CC4BC;--warn:#F2B544;--red:#FF6B6B;--green:#4CC38A;--blue:#6C8CFF;--amb:#EAF0F5;--car1:#5B7694;--car2:#94785A;--dim:#3B4752;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0F161C;--fg:#E6ECF1;--muted:#93A1AD;--panel:#17212A;--line:#27333D;--road:#1B242D;--lane:#566471;--accent:#3CC4BC;--warn:#F2B544;--red:#FF6B6B;--green:#4CC38A;--blue:#6C8CFF;--amb:#EAF0F5;--car1:#5B7694;--car2:#94785A;--dim:#3B4752;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 var(--f-body);padding-block:32px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:880px;margin:0 auto;display:grid;gap:22px}
+h1{font:700 clamp(30px,6vw,46px)/1.1 var(--f-display);margin:0;letter-spacing:-.015em;text-wrap:balance}
+h2{font:700 22px/1.25 var(--f-display);margin:0 0 8px}
+h3{font:600 15px/1.3 var(--f-display);margin:0 0 4px}
+p{margin:0}
+.sub{color:var(--muted);max-width:62ch;margin-top:8px}
+.tag{font:500 15px var(--f-body);color:var(--accent);margin-top:6px}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px}
+svg{display:block;width:100%;height:auto;max-width:100%}
+svg text{font-family:var(--f-body)}
+.lbl{font-size:11px;fill:var(--muted)}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.steps button{font:inherit;font-weight:600;font-size:13px;text-align:left;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--muted);cursor:pointer}
+.steps button small{display:block;font-weight:400;font-size:11px;opacity:.85}
+.steps button[aria-current="step"]{color:var(--fg);border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent)}
+.caption{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-height:5.8em}
+.caption b{font:700 17px var(--f-display);display:block;margin-bottom:2px}
+.caption span{color:var(--muted)}
+.controls{display:flex;align-items:center;gap:12px}
+.controls button{font:inherit;font-weight:600;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer;min-width:84px}
+.controls input{flex:1;min-width:0;accent-color:var(--accent)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.note{color:var(--muted);font-size:12.5px}
+section{padding-top:18px;border-top:1px solid var(--line)}
+section>p{color:var(--muted);max-width:66ch}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px;margin-top:14px}
+.pair div{border-left:3px solid var(--accent);padding-left:12px}
+.pair p{color:var(--muted);font-size:14px}
+.flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:14px}
+.node{padding:10px;border-radius:8px;font-size:13px;font-weight:600;text-align:center;display:flex;align-items:center;justify-content:center;min-height:62px}
+.node small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+.node.done{background:var(--panel);border:1.5px solid var(--accent)}
+.node.next{border:1.5px dashed var(--lane);color:var(--muted)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:0;border-top:2px solid var(--accent);vertical-align:middle;margin-right:6px}
+.legend i.d{border-top:2px dashed var(--lane)}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:12px 0 0}
+dt{font-weight:600}
+dd{margin:0;color:var(--muted)}
+.cta{display:inline-block;margin-top:12px;padding:10px 18px;border-radius:8px;background:var(--accent);color:var(--bg);font-weight:600;text-decoration:none}
+code{font-size:13px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+@media (max-width:640px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.pair{grid-template-columns:1fr}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}dl{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>SmartResQ</h1>
+    <p class="tag">An Intelligent Emergency Response Framework for Smart Cities</p>
+    <p class="sub">An ambulance rates its patient, warns only the cars it needs to move, clears the junction in proportion to urgency, and tells the hospital what is coming.</p>
+  </header>
+
+  <div class="stage">
+    <svg viewBox="0 0 800 330" role="img" aria-label="Animated road scene: an ambulance sends out a beacon, the car ahead moves left, the signal turns green and the hospital is ready.">
+      <rect x="0" y="60" width="650" height="40" fill="var(--road)"/>
+      <text x="12" y="52" class="lbl">Parallel road (overpass)</text>
+      <rect x="0" y="170" width="800" height="140" fill="var(--road)"/>
+      <line x1="0" y1="240" x2="800" y2="240" stroke="var(--lane)" stroke-width="2" stroke-dasharray="16 14"/>
+      <g fill="none" stroke="var(--accent)" stroke-width="2.5"><circle id="ring0" r="0"/><circle id="ring1" r="0"/><circle id="ring2" r="0"/></g>
+      <g>
+        <rect x="690" y="62" width="100" height="108" rx="6" fill="var(--panel)" stroke="var(--line)" stroke-width="2"/>
+        <rect x="735" y="72" width="10" height="28" fill="var(--red)"/><rect x="726" y="81" width="28" height="10" fill="var(--red)"/>
+        <text x="740" y="120" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Hospital</text>
+        <text id="hs1" x="740" y="140" text-anchor="middle" font-size="10.5" fill="var(--muted)">waiting</text>
+        <text id="hs2" x="740" y="154" text-anchor="middle" font-size="10.5" fill="var(--muted)"></text>
+      </g>
+      <line id="link" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 5" opacity="0"/>
+      <g id="packets" fill="var(--accent)" opacity="0"><circle id="pk0" r="3.5"/><circle id="pk1" r="3.5"/><circle id="pk2" r="3.5"/></g>
+      <g>
+        <rect x="578" y="140" width="4" height="30" fill="var(--lane)"/>
+        <rect x="569" y="102" width="22" height="42" rx="4" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/>
+        <circle id="sigR" cx="580" cy="115" r="7" fill="var(--red)"/>
+        <circle id="sigG" cx="580" cy="132" r="7" fill="var(--dim)"/>
+        <text id="sigLbl" x="580" y="94" text-anchor="middle" font-size="11" font-weight="600" fill="var(--green)" opacity="0">Cleared early</text>
+      </g>
+      <g id="c2"><rect x="-26" y="-12" width="52" height="24" rx="6" fill="var(--car2)"/><rect x="-5" y="-8" width="18" height="16" rx="3" fill="var(--bg)" opacity=".55"/></g>
+      <text id="c2Lbl" x="0" y="116" text-anchor="middle" font-size="11" fill="var(--muted)" opacity="0">Hears it, not on its path: no alert</text>
+      <g id="c1"><rect x="-26" y="-12" width="52" height="24" rx="6" fill="var(--car1)"/><rect x="-5" y="-8" width="18" height="16" rx="3" fill="var(--bg)" opacity=".55"/><circle cx="25" cy="-6" r="2.5" fill="var(--warn)"/><circle cx="25" cy="6" r="2.5" fill="var(--warn)"/></g>
+      <g id="bubble" opacity="0">
+        <rect x="-105" y="-52" width="210" height="26" rx="6" fill="var(--warn)"/><path d="M-6 -26 L0 -18 L6 -26 Z" fill="var(--warn)"/>
+        <text x="0" y="-35" text-anchor="middle" font-size="12" font-weight="700" fill="var(--on-warn)">Ambulance incoming from right</text>
+      </g>
+      <g id="amb">
+        <rect x="-32" y="-14" width="64" height="28" rx="6" fill="var(--amb)" stroke="var(--line)"/>
+        <rect x="14" y="-10" width="14" height="20" rx="3" fill="var(--road)" opacity=".5"/>
+        <rect x="-18" y="-3" width="14" height="6" fill="var(--red)"/><rect x="-14" y="-7" width="6" height="14" fill="var(--red)"/>
+        <rect id="bA" x="-8" y="-19" width="8" height="5" rx="1" fill="var(--red)"/><rect id="bB" x="2" y="-19" width="8" height="5" rx="1" fill="var(--blue)"/>
+      </g>
+      <g id="sev"><rect x="-46" y="0" width="92" height="17" rx="8.5" fill="var(--panel)" stroke="var(--red)" stroke-width="1.5"/><text id="sevTxt" x="0" y="12.5" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">Severity 0/10</text></g>
+    </svg>
+  </div>
+  <div class="steps" id="steps"></div>
+  <div class="caption" aria-live="polite"><b id="capTitle"></b><span id="capText"></span></div>
+  <div class="controls"><button id="play" type="button">Pause</button><input id="scrub" type="range" min="0" max="18" step="0.01" value="0" aria-label="Animation position"></div>
+  <p class="note">Illustration of the SmartResQ concept. Positions and timings are schematic, not simulated.</p>
+
+  <section>
+    <h2>Why ambulances lose time</h2>
+    <p>A siren tells people something is coming, but not from where, or which way to move. Drivers brake in the wrong place, junctions stay red, and the hospital learns about the patient only at the door. SmartResQ treats the trip as one connected system instead of a lone vehicle with a siren.</p>
+  </section>
+
+  <section>
+    <h2>What SmartResQ does</h2>
+    <div class="pair">
+      <div><h3>Knows exactly where it is</h3><p>Every other step depends on a trustworthy position, even under flyovers where GPS drops out.</p></div>
+      <div><h3>Warns only the cars that matter</h3><p>Drivers on the ambulance’s path get a clear message. Cars on other roads are left alone.</p></div>
+      <div><h3>Clears junctions by urgency</h3><p>The more critical the patient, the harder the signals are pushed to clear the way.</p></div>
+      <div><h3>Gets the hospital ready</h3><p>Vitals are sent ahead, so the right team and room are waiting on arrival.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Stage 1: keeping the position accurate</h2>
+    <p>A phone-grade GPS fix can be several metres off, and it vanishes in underpasses. SmartResQ combines GPS (5 readings per second) with a motion sensor (100 readings per second) using a Kalman filter. The filter predicts movement from the motion sensor, then corrects it whenever a GPS fix arrives. When GPS is lost, it keeps going on the motion sensor alone and reports how unsure it has become.</p>
+    <div class="flow">
+      <div class="node done">GPS + motion sensor<small>simulated route</small></div>
+      <div class="node done">Kalman filter<small>fused position</small></div>
+      <div class="node done">Live dashboard<small>map and error charts</small></div>
+      <div class="node next">Geofence<small>approach and clear zones</small></div>
+      <div class="node next">V2X messages<small>ambulance to signal</small></div>
+      <div class="node next">Signal decision<small>grant or deny</small></div>
+    </div>
+    <div class="legend"><span><i></i>Stage 1: built</span><span><i class="d"></i>Next stage</span></div>
+  </section>
+
+  <section>
+    <h2>Built with</h2>
+    <dl>
+      <dt>Software</dt><dd>Python, NumPy, pandas, Streamlit, Plotly, and OpenStreetMap routing (OSRM) for the Pune road route.</dd>
+      <dt>Planned hardware</dt><dd>ESP32 board with an MPU6050 motion sensor and a NEO-6M GPS module.</dd>
+      <dt>Test route</dt><dd>About 2.3 km of real road in Pune, including a simulated GPS-dropout zone.</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>See it run</h2>
+    <p>The dashboard replays the simulated trip. Drag the timeline to compare raw GPS with the filtered track.</p>
+    <a class="cta" href="http://localhost:8501" target="_blank" rel="noopener">Open the dashboard</a>
+    <p class="note" style="margin-top:8px">It runs on your own computer: start it with <code>streamlit run app.py</code>, then use this button.</p>
+  </section>
+</main>
+
+<script>
+(function(){
+var L=18;
+var STEPS=[
+{t:0,name:"Rate",sub:"triage AI",title:"1. The ambulance rates the patient",text:"Its onboard AI reads the vitals and scores severity from 0 to 10, then picks a hospital with the right equipment and streams the vitals ahead."},
+{t:4,name:"Alert",sub:"short-range beacon",title:"2. Only the cars in its way are told to move",text:"A signed beacon goes out. The plug-in device in the car ahead checks it is genuine and on the ambulance’s path, then tells the driver the ambulance is incoming from the right. The car on the parallel road gets no alert."},
+{t:8,name:"Clear",sub:"traffic agent",title:"3. The junction is cleared in proportion to urgency",text:"A reinforcement-learning traffic agent scales how hard it clears the signal by severity. At 8 out of 10 it turns the junction green early."},
+{t:13,name:"Arrive",sub:"hospital ready",title:"4. The team is waiting at the door",text:"The hospital has had the vitals since the start, so the right team and room are ready when the ambulance pulls in."}];
+var $=function(i){return document.getElementById(i)};
+var t=0,playing=true,last=performance.now();
+if(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches){playing=false;t=9.2}
+var LANE1=275,LANE2=205;
+function keys(ts,vs,x){if(x<=ts[0])return vs[0];for(var i=1;i<ts.length;i++){if(x<=ts[i]){var f=(x-ts[i-1])/(ts[i]-ts[i-1]);return vs[i-1]+(vs[i]-vs[i-1])*f}}return vs[vs.length-1]}
+function c01(v){return Math.max(0,Math.min(1,v))}
+var se=$("steps");
+STEPS.forEach(function(s){var b=document.createElement("button");b.type="button";b.innerHTML=s.name+"<small>"+s.sub+"</small>";b.addEventListener("click",function(){t=s.t+.01;render()});se.appendChild(b)});
+function render(){
+var ax=keys([0,4,8,12,15,18],[40,100,330,520,680,690],t),c1x=330+t*8,c2x=60+t*20,c1y=LANE1-(LANE1-LANE2)*c01((t-5.8)/1);
+$("amb").setAttribute("transform","translate("+ax+","+LANE1+")");
+$("sev").setAttribute("transform","translate("+ax+","+(LANE1+16)+")");
+$("c1").setAttribute("transform","translate("+c1x+","+c1y+")");
+$("c2").setAttribute("transform","translate("+c2x+",80)");
+$("c2Lbl").setAttribute("x",Math.min(c2x,560));
+$("sevTxt").textContent="Severity "+Math.round(8*c01(t/3))+"/10";
+var fl=Math.floor(t*5)%2===0;
+$("bA").setAttribute("fill",fl?"var(--red)":"var(--dim)");$("bB").setAttribute("fill",fl?"var(--dim)":"var(--blue)");
+for(var k=0;k<3;k++){var r=$("ring"+k),s=t-4-k*.9;
+if(t>=4&&t<12.5&&s>=0){var rad=(s*110)%270;r.setAttribute("cx",ax);r.setAttribute("cy",LANE1);r.setAttribute("r",rad);r.setAttribute("opacity",(1-rad/270)*.8)}else r.setAttribute("r",0)}
+$("bubble").setAttribute("transform","translate("+c1x+","+(c1y-4)+")");
+$("bubble").setAttribute("opacity",(t>=5.65&&ax<c1x+40)?1:0);
+$("c2Lbl").setAttribute("opacity",(t>=6&&t<11)?1:0);
+var g=t>=8&&t<15;
+$("sigG").setAttribute("fill",g?"var(--green)":"var(--dim)");$("sigR").setAttribute("fill",g?"var(--dim)":"var(--red)");
+$("sigLbl").setAttribute("opacity",(t>=7.6&&t<13)?1:0);
+var on=t>=1.5,ln=$("link");
+ln.setAttribute("x1",ax);ln.setAttribute("y1",LANE1-18);ln.setAttribute("x2",740);ln.setAttribute("y2",170);
+ln.setAttribute("opacity",on?.7:0);$("packets").setAttribute("opacity",on?1:0);
+for(var p=0;p<3;p++){var u=(t*.55+p/3)%1;$("pk"+p).setAttribute("cx",ax+(740-ax)*u);$("pk"+p).setAttribute("cy",(LANE1-18)+(170-(LANE1-18))*u)}
+var h1="waiting",h2="";if(t>=2&&t<13){h1="cath lab free";h2="vitals streaming"}if(t>=13){h1="team at the door"}
+$("hs1").textContent=h1;$("hs2").textContent=h2;$("hs1").setAttribute("fill",t>=13?"var(--green)":"var(--muted)");
+var cur=0;for(var i=0;i<STEPS.length;i++)if(t>=STEPS[i].t)cur=i;
+var bs=se.children;for(var j=0;j<bs.length;j++){if(j===cur)bs[j].setAttribute("aria-current","step");else bs[j].removeAttribute("aria-current")}
+$("capTitle").textContent=STEPS[cur].title;$("capText").textContent=STEPS[cur].text;$("scrub").value=t}
+function tick(now){var dt=(now-last)/1000;last=now;if(playing){t+=dt;if(t>=L)t-=L;render()}requestAnimationFrame(tick)}
+$("play").addEventListener("click",function(){playing=!playing;this.textContent=playing?"Pause":"Play";last=performance.now()});
+$("scrub").addEventListener("input",function(){t=parseFloat(this.value)||0;render()});
+$("play").textContent=playing?"Pause":"Play";
+render();requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
