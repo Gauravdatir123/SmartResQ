@@ -4,6 +4,11 @@ Streamlit visualization of the sensor-fusion stage:
 
   noisy IMU + GPS -> Kalman Fusion -> fused position / speed / heading
 
+OFFLINE VERSION: no map tiles, no external API needed.
+  - Map is drawn as a local x/y plot (metres east / north)
+  - "Ask AI" falls back to a local rule-based answer engine when there is
+    no API key or no internet
+
 Run with (from the project root, e.g. helix_v2x_simulator/):
     streamlit run app.py
 
@@ -39,6 +44,61 @@ DATA_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(DATA_DIR, "examples", "helix_pipeline_log.csv")
 
 
+def to_local_xy(lat, lon, lat0, lon0):
+    """Convert lat/lon (degrees) to metres east/north of a reference point."""
+    R = 6371000.0
+    x = (pd.Series(lon, dtype=float) - lon0).map(math.radians) * R * math.cos(math.radians(lat0))
+    y = (pd.Series(lat, dtype=float) - lat0).map(math.radians) * R
+    return x, y
+
+
+def route_cumdist(df):
+    """Distance travelled along the true path (metres) at every row."""
+    R = 6371000.0
+    lat = df.true_lat.map(math.radians)
+    lon = df.true_lon.map(math.radians)
+    step = R * (lat.diff() ** 2 + (lon.diff() * lat.map(math.cos)) ** 2) ** 0.5
+    return step.fillna(0).cumsum()
+
+
+SEL_OPTIONS = {
+    "Route start": 0,
+    "Checkpoint 1 (25% of route)": 25,
+    "Checkpoint 2 (50% of route)": 50,
+    "Checkpoint 3 (75% of route)": 75,
+    "Route end": 100,
+}
+CUSTOM = "Enter coordinates..."
+
+
+def _snap(df, cd, choice, lat, lon):
+    """Snap a chosen location to the nearest point of the simulated route.
+    Returns (row index, distance in metres between the chosen spot and the route)."""
+    if choice in SEL_OPTIONS:
+        total = float(cd.iloc[-1])
+        return (cd - total * SEL_OPTIONS[choice] / 100).abs().idxmin(), 0.0
+    R = 6371000.0
+    dlat = (df.true_lat - lat).map(math.radians)
+    dlon = (df.true_lon - lon).map(math.radians) * math.cos(math.radians(lat))
+    d = R * (dlat ** 2 + dlon ** 2) ** 0.5
+    i = d.idxmin()
+    return i, float(d.loc[i])
+
+
+def route_selection(df):
+    """Return (cumulative distance, pickup index, destination index, pickup offset m, destination offset m).
+    Choices live in st.session_state (pick_choice / dest_choice and optional lat/lon boxes)."""
+    cd = route_cumdist(df)
+    ss = st.session_state
+    pick_i, pick_off = _snap(df, cd, ss.get("pick_choice", "Route start"),
+                             ss.get("pick_lat", float(df.true_lat.iloc[0])),
+                             ss.get("pick_lon", float(df.true_lon.iloc[0])))
+    dest_i, dest_off = _snap(df, cd, ss.get("dest_choice", "Route end"),
+                             ss.get("dest_lat", float(df.true_lat.iloc[-1])),
+                             ss.get("dest_lon", float(df.true_lon.iloc[-1])))
+    return cd, pick_i, dest_i, pick_off, dest_off
+
+
 @st.cache_data
 def load_data(_mtime):
     return pd.read_csv(LOG_PATH)
@@ -47,8 +107,44 @@ def load_data(_mtime):
 LANDING_PATH = os.path.join(DATA_DIR, "landing.html")
 
 
+@st.cache_resource(show_spinner="Generating the simulation data (first run only)...")
+def _generate_log():
+    """Run examples/run_full_pipeline.py once if the CSV log is missing (e.g. on Streamlit Cloud).
+    Raises on failure, so a failed attempt is not cached and is retried on the next run."""
+    import subprocess
+    import sys
+    script = os.path.join(DATA_DIR, "examples", "run_full_pipeline.py")
+    if not os.path.exists(script):
+        raise RuntimeError("examples/run_full_pipeline.py was not found in the deployed files.")
+    env = dict(os.environ, PYTHONPATH=DATA_DIR + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    r = subprocess.run([sys.executable, script], cwd=DATA_DIR, env=env,
+                       capture_output=True, text=True, timeout=240)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout or "unknown error")[-800:])
+    return True
+
+
+def ensure_log():
+    """Return (ok, error_text). Builds the CSV log automatically when it is missing."""
+    if os.path.exists(LOG_PATH):
+        return True, None
+    try:
+        _generate_log()
+        err = None
+    except Exception as exc:
+        err = str(exc)
+    return os.path.exists(LOG_PATH), err
+
+
 def _go(page):
     st.session_state.page = page
+
+
+def _strip_external(html):
+    """Remove external font links so the landing animation does not wait on the internet."""
+    html = re.sub(r"<link[^>]+(fonts\.googleapis|fonts\.gstatic)[^>]*>", "", html, flags=re.I)
+    html = re.sub(r"@import\s+url\([^)]*(fonts\.googleapis|fonts\.gstatic)[^)]*\)\s*;?", "", html, flags=re.I)
+    return html
 
 
 def render_landing():
@@ -74,6 +170,7 @@ def render_landing():
     # ---------- Animated walkthrough ----------
     if os.path.exists(LANDING_PATH):
         html = open(LANDING_PATH, encoding="utf-8").read()
+        html = _strip_external(html)
         html = re.sub(r"<header>.*?</header>", "", html, count=1, flags=re.S)   # hero is native now
         html = re.sub(r"<section>.*</section>", "", html, flags=re.S)           # info cards are native now
         html = html.replace("</head>", "<style>body{background:transparent!important;padding-block:8px!important}</style></head>", 1)
@@ -194,7 +291,8 @@ def ask_ai(question, facts):
     except ImportError:
         return None, "The `anthropic` package is not installed. Run `pip install anthropic`."
     try:
-        client = anthropic.Anthropic(api_key=key)
+        # Short timeout and no retries so the app fails fast when offline
+        client = anthropic.Anthropic(api_key=key, timeout=8.0, max_retries=0)
         reply = client.messages.create(
             model="claude-sonnet-5-5",
             max_tokens=600,
@@ -210,6 +308,43 @@ def ask_ai(question, facts):
         return "".join(b.text for b in reply.content if getattr(b, "type", "") == "text"), None
     except Exception as exc:  # network, auth, rate limit, etc.
         return None, f"The AI request failed: {exc}"
+
+
+def offline_answer(question, df, t):
+    """Rule-based answers computed locally from the data. No internet, no API key."""
+    q = question.lower()
+    gps = df.dropna(subset=["raw_gps_error_m"])
+    dt = float(df.t.diff().median()) if len(df) > 1 else 0.0
+    dropout_s = float(df.in_dropout_zone.sum() * dt)
+    mean_f = df.fused_error_m.mean()
+    mean_r = gps.raw_gps_error_m.mean() if len(gps) else 0.0
+    improve = (1 - mean_f / mean_r) * 100 if mean_r > 0 else 0.0
+    peak = df[df.in_dropout_zone].pos_uncertainty_m.max() if df.in_dropout_zone.any() else 0.0
+    cur = df.loc[(df.t - t).abs().idxmin()]
+
+    if any(k in q for k in ["summar", "trip", "overview", "run"]):
+        return (f"The simulated ambulance drove for {df.t.max() - df.t.min():.1f} s with a top speed of "
+                f"{df.fused_speed_mps.max()*3.6:.1f} km/h. GPS was lost for about {dropout_s:.1f} s. "
+                f"The Kalman filter kept the mean position error at {mean_f:.2f} m, against "
+                f"{mean_r:.2f} m for raw GPS.")
+    if any(k in q for k in ["better", "raw", "compar", "improv", "accura", "error"]):
+        return (f"Mean fused error is {mean_f:.2f} m (max {df.fused_error_m.max():.2f} m). "
+                f"Mean raw GPS error is {mean_r:.2f} m (max {gps.raw_gps_error_m.max():.2f} m). "
+                f"That is about {improve:.0f}% lower error on average, because the filter blends "
+                f"the smooth motion-sensor prediction with each noisy GPS fix.")
+    if any(k in q for k in ["uncertain", "dropout", "drop out", "gps lost", "why"]):
+        return (f"During a GPS dropout the filter has no position fixes to correct it, so it relies on "
+                f"the motion sensor alone. Small sensor errors add up over time (drift), so the "
+                f"uncertainty keeps growing. It peaked at {peak:.2f} m here. When GPS returns, the "
+                f"uncertainty shrinks again.")
+    if any(k in q for k in ["now", "current", "speed", "heading", "this moment"]):
+        return (f"At t = {t:.1f} s: speed {cur.fused_speed_mps*3.6:.1f} km/h, heading "
+                f"{cur.fused_heading_deg:.0f}°, uncertainty {cur.pos_uncertainty_m:.2f} m, "
+                f"fused error {cur.fused_error_m:.2f} m, GPS "
+                f"{'in dropout' if cur.in_dropout_zone else 'locked'}.")
+    return ("Offline mode can answer questions about the trip summary, fused vs raw GPS accuracy, "
+            "the GPS dropout and uncertainty, and the current speed or heading. Try one of the "
+            "example questions.")
 
 
 def build_facts(df, t):
@@ -238,9 +373,14 @@ def build_facts(df, t):
 
 def render_ai_page():
     st.title("💬 Ask SmartResQ")
-    st.caption("Ask the AI assistant about the simulated ambulance run.")
-    if not os.path.exists(LOG_PATH):
-        st.error("No pipeline log found. Run `python examples/run_full_pipeline.py` first.")
+    st.caption("Ask the assistant about the simulated ambulance run. Works offline too.")
+    ok, err = ensure_log()
+    if not ok:
+        st.error("No pipeline log found and it could not be generated automatically. "
+                 "Run `python examples/run_full_pipeline.py` and include "
+                 "`examples/helix_pipeline_log.csv` in the deployed files.")
+        if err:
+            st.code(err)
         return
     df = load_data(os.path.getmtime(LOG_PATH))
     t = float(st.session_state.get("sim_t", df.t.max()))
@@ -262,18 +402,21 @@ def render_ai_page():
     if asked and question.strip():
         with st.spinner("Thinking..."):
             answer, err = ask_ai(question.strip(), facts)
-        if err:
-            st.warning(err)
-        else:
-            st.session_state.ai_answer = (question.strip(), answer)
+        offline = False
+        if err:   # no key / no internet -> answer locally
+            answer = offline_answer(question.strip(), df, t)
+            offline = True
+        st.session_state.ai_answer = (question.strip(), answer, offline)
     if "ai_answer" in st.session_state:
-        q, a = st.session_state.ai_answer
+        q, a, offline = st.session_state.ai_answer
         st.markdown(f"**You asked:** {q}")
         st.info(a)
-    with st.expander("What the AI is told about the run"):
+        if offline:
+            st.caption("Offline mode: answered locally from the run data.")
+    with st.expander("What the assistant knows about the run"):
         st.text(facts)
-    st.caption("Answers come from an AI model reading these numbers. It can make mistakes, "
-               "and it only knows this simulated run.")
+    st.caption("Online, answers come from an AI model reading these numbers. Offline, they come from "
+               "simple local rules. Either way it only knows this simulated run.")
 
 
 _CSS = """
@@ -338,9 +481,13 @@ def render_simulation_dashboard():
     st.title("SmartResQ: An Intelligent Emergency Response Framework for Smart Cities")
     st.caption("IMU + GPS sensor fusion (Kalman filter) on a simulated ambulance route in Pune")
 
-    if not os.path.exists(LOG_PATH):
-        st.error("No pipeline log found. Run `python examples/run_full_pipeline.py` from the "
-                 "project root first to generate the CSV log.")
+    ok, err = ensure_log()
+    if not ok:
+        st.error("No pipeline log found and it could not be generated automatically. "
+                 "Run `python examples/run_full_pipeline.py` and make sure "
+                 "`examples/helix_pipeline_log.csv` is included in the deployed files.")
+        if err:
+            st.code(err)
         return None
     df = load_data(os.path.getmtime(LOG_PATH))
 
@@ -367,6 +514,51 @@ def render_simulation_dashboard():
     prev_row = df.loc[max(idx - 1, 0)]
     valid_gps = df.dropna(subset=["raw_gps_error_m"])
 
+    # ---------- Trip setup: pickup and destination (top of page) ----------
+    with st.container(border=True):
+        card_title("Trip setup: choose pickup and destination")
+        choices = list(SEL_OPTIONS) + [CUSTOM]
+        c1, c2 = st.columns(2)
+        with c1:
+            st.selectbox("📍 Pickup location", choices, index=0, key="pick_choice")
+            if st.session_state.get("pick_choice") == CUSTOM:
+                a, b = st.columns(2)
+                a.number_input("Pickup latitude", value=float(df.true_lat.iloc[0]), format="%.5f", key="pick_lat")
+                b.number_input("Pickup longitude", value=float(df.true_lon.iloc[0]), format="%.5f", key="pick_lon")
+        with c2:
+            st.selectbox("🏥 Destination (hospital)", choices, index=len(SEL_OPTIONS) - 1, key="dest_choice")
+            if st.session_state.get("dest_choice") == CUSTOM:
+                a, b = st.columns(2)
+                a.number_input("Destination latitude", value=float(df.true_lat.iloc[-1]), format="%.5f", key="dest_lat")
+                b.number_input("Destination longitude", value=float(df.true_lon.iloc[-1]), format="%.5f", key="dest_lon")
+
+        cd, pick_i, dest_i, pick_off, dest_off = route_selection(df)
+        pk, ds = df.loc[pick_i], df.loc[dest_i]
+        st.caption(f"Pickup: {pk.true_lat:.5f}, {pk.true_lon:.5f} ({cd.loc[pick_i]:.0f} m from route start)   →   "
+                   f"Destination: {ds.true_lat:.5f}, {ds.true_lon:.5f} ({cd.loc[dest_i]:.0f} m from route start)")
+        if pick_off > 50:
+            st.caption(f"The pickup you entered is {pick_off:.0f} m from the simulated route, so it was moved to the nearest route point.")
+        if dest_off > 50:
+            st.caption(f"The destination you entered is {dest_off:.0f} m from the simulated route, so it was moved to the nearest route point.")
+
+        if dest_i <= pick_i:
+            st.warning("The destination is not after the pickup on this route. The simulated ambulance only "
+                       "drives forward, so choose a destination further along the route.")
+        else:
+            leg_m = float(cd.loc[dest_i] - cd.loc[pick_i])
+            leg_s = float(ds.t - pk.t)
+            if sim_t < pk.t:
+                status = "Heading to pickup"
+            elif sim_t < ds.t:
+                status = "Patient on board"
+            else:
+                status = "Arrived"
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Trip distance", f"{leg_m:.0f} m")
+            m2.metric("Trip time", f"{leg_s:.1f} s")
+            m3.metric("Average speed", f"{leg_m / leg_s * 3.6:.1f} km/h" if leg_s > 0 else "n/a")
+            m4.metric("Trip status", status)
+
     # ---------- Row 1: live metrics ----------
     k1, k2, k3, k4, k5 = st.columns(5)
     k1.metric("Speed", f"{current.fused_speed_mps*3.6:.1f} km/h")
@@ -378,28 +570,54 @@ def render_simulation_dashboard():
     k5.metric("GPS status", "Dropout" if current.in_dropout_zone else "Locked",
               delta=f"{current.gps_dropout_s:.1f}s since fix" if current.gps_dropout_s > 0.5 else None)
 
-    # ---------- Row 2: map | filter charts ----------
+    # ---------- Row 2: offline map | filter charts ----------
     map_col, side_col = st.columns([2, 1])
     with map_col:
         with st.container(border=True):
-            card_title("Live position: raw GPS vs Kalman-fused track")
-            fig = go.Figure()
+            card_title("Live position: raw GPS vs Kalman-fused track (offline view)")
+            lat0, lon0 = float(df.true_lat.iloc[0]), float(df.true_lon.iloc[0])
             hist = df[df["t"] <= sim_t]
+            fig = go.Figure()
+
             if show_true:
-                fig.add_trace(go.Scattermap(lat=hist.true_lat, lon=hist.true_lon, mode="lines",
-                                             line=dict(width=2, color="#9ca3af"), name="Ground truth", opacity=0.6))
+                x, y = to_local_xy(hist.true_lat, hist.true_lon, lat0, lon0)
+                fig.add_trace(go.Scatter(x=x, y=y, mode="lines", name="Ground truth",
+                                         line=dict(width=2, color="#9ca3af"), opacity=0.6))
             if show_raw_gps:
                 pts = hist.dropna(subset=["raw_gps_lat"])
-                fig.add_trace(go.Scattermap(lat=pts.raw_gps_lat, lon=pts.raw_gps_lon, mode="markers",
-                                             marker=dict(size=6, color="#f59e0b"), name="Raw GPS fixes"))
-            fig.add_trace(go.Scattermap(lat=hist.fused_lat, lon=hist.fused_lon, mode="lines",
-                                         line=dict(width=4, color="#2563eb"), name="Kalman-fused track"))
-            fig.add_trace(go.Scattermap(lat=[current.fused_lat], lon=[current.fused_lon], mode="markers",
-                                         marker=dict(size=16, color="#dc2626"), name="Ambulance (now)"))
-            fig.update_layout(map=dict(style="open-street-map", zoom=15,
-                                        center=dict(lat=current.fused_lat, lon=current.fused_lon)),
-                              margin=dict(l=0, r=0, t=0, b=0), height=460,
-                              legend=dict(orientation="h", yanchor="bottom", y=1.02))
+                x, y = to_local_xy(pts.raw_gps_lat, pts.raw_gps_lon, lat0, lon0)
+                fig.add_trace(go.Scatter(x=x, y=y, mode="markers", name="Raw GPS fixes",
+                                         marker=dict(size=6, color="#f59e0b")))
+            x, y = to_local_xy(hist.fused_lat, hist.fused_lon, lat0, lon0)
+            fig.add_trace(go.Scatter(x=x, y=y, mode="lines", name="Kalman-fused track",
+                                     line=dict(width=4, color="#2563eb")))
+            cx, cy = to_local_xy([current.fused_lat], [current.fused_lon], lat0, lon0)
+            fig.add_trace(go.Scatter(x=cx, y=cy, mode="markers", name="Ambulance (now)",
+                                     marker=dict(size=16, color="#dc2626")))
+
+            # Pickup and destination markers
+            _cd, _pi, _di, _po, _do = route_selection(df)
+            _pk, _ds = df.loc[_pi], df.loc[_di]
+            mx, my = to_local_xy([_pk.true_lat, _ds.true_lat], [_pk.true_lon, _ds.true_lon], lat0, lon0)
+            fig.add_trace(go.Scatter(x=[mx.iloc[0]], y=[my.iloc[0]], mode="markers+text",
+                                     text=["Pickup"], textposition="top center", name="Pickup",
+                                     marker=dict(size=16, color="#16a34a", symbol="circle",
+                                                 line=dict(width=2, color="white"))))
+            fig.add_trace(go.Scatter(x=[mx.iloc[1]], y=[my.iloc[1]], mode="markers+text",
+                                     text=["Destination"], textposition="top center", name="Destination",
+                                     marker=dict(size=16, color="#dc2626", symbol="circle",
+                                                 line=dict(width=2, color="white"))))
+
+            # Fixed bounds so the view does not jump while scrubbing
+            ax, ay = to_local_xy(df.true_lat, df.true_lon, lat0, lon0)
+            pad = 40
+            fig.update_layout(
+                xaxis=dict(title="East (m)", range=[ax.min() - pad, ax.max() + pad], showgrid=True),
+                yaxis=dict(title="North (m)", range=[ay.min() - pad, ay.max() + pad],
+                           scaleanchor="x", scaleratio=1, showgrid=True),
+                margin=dict(l=0, r=0, t=0, b=0), height=460,
+                legend=dict(orientation="h", yanchor="bottom", y=1.02),
+            )
             st.plotly_chart(fig, **_stretch(st.plotly_chart))
     with side_col:
         blank_section("Filter confidence", height=190)
@@ -426,11 +644,7 @@ def render_simulation_dashboard():
         blank_section("Why fusion matters: fused error vs raw GPS error", height=215)
 
     # ---------- Row 4: planned features ----------
-    p1, p2 = st.columns(2)
-    with p1:
-        blank_section("Pickup & destination selection", height=140)
-    with p2:
-        blank_section("Geofence status", height=140)
+    blank_section("Geofence status", height=140)
 
     # ---------- Row 5: sensor view ----------
     blank_section("Raw sensor data vs filtered output", height=220)
